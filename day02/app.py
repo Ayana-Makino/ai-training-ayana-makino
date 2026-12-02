@@ -57,9 +57,34 @@ def invoke_bedrock(
     - 認証/権限/ネットワーク/タイムアウトなどは例外として投げてOK
      （main側で終了コード=1にしてstderrへ出ます）
     """
-    # TODO(TRAINEE): Implement Bedrock invocation and return the assistant text only.
-    raise NotImplementedError("Implement Bedrock invocation")
+    import boto3
+    from botocore.config import Config
 
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=region,
+        config=Config(
+            connect_timeout=timeout_sec,
+            read_timeout=timeout_sec,
+            retries={"total_max_attempts": 1},
+        ),
+    )
+
+    response = client.converse(
+        modelId=model_id,
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": prompt}],
+            }
+        ],
+        inferenceConfig={
+            "temperature": temperature,
+            "maxTokens": max_tokens,
+        },
+    )
+
+    return response["output"]["message"]["content"][0]["text"]   
 
 def main(argv: List[str] | None = None) -> int:
     """CLIのエントリポイントです。
@@ -118,10 +143,9 @@ def main(argv: List[str] | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 1
     except Exception as e:
-        logging.error("%s", e)
+        logging.error("%s: %s", type(e).__name__, e)
         print(str(e), file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
