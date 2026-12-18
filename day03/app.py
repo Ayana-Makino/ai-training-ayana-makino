@@ -38,9 +38,72 @@ def generate_json(requirements: str) -> str:
     - 余計な前置き/後置きの文章を混ぜない
     - 壊れやすいので、プロンプトは短く・形式を固定する
     """
-    # TODO(TRAINEE): Generate a JSON string that passes validate_json().
-    raise NotImplementedError("Implement JSON generation")
+    import os
+    import boto3
+    from dotenv import load_dotenv
+    from botocore.config import Config
 
+    load_dotenv()
+
+    region = os.getenv("AWS_REGION")
+    model_id = os.getenv("BEDROCK_MODEL_ID")
+
+    if not region or not model_id:
+        raise ValueError("AWS_REGION and BEDROCK_MODEL_ID are required")
+
+    prompt = """
+以下の要件を分析し、JSON形式で回答してください。
+
+ルール：
+- JSONのみを出力する
+- 前置きや説明文を含めない
+- Markdownのコードブロックを使用しない
+- title、tasks、risksを必ず含める
+- titleは文字列にする
+- tasksは配列にする
+- tasksの各要素にはid、description、acceptance_criteriaを含める
+- idは1から始まる整数の連番にする
+- risksは文字列の配列にする
+
+要件：
+""" + requirements
+
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=region,
+        config=Config(
+            connect_timeout=30,
+            read_timeout=30,
+            retries={"total_max_attempts": 1},
+        ),
+    )
+
+    response = client.converse(
+        modelId=model_id,
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": prompt}],
+            }
+        ],
+        inferenceConfig={
+            "temperature": 0.2,
+            "maxTokens": 2048,
+        },
+    )
+
+    text = response["output"]["message"]["content"][0]["text"].strip()
+
+    lines = text.splitlines()
+
+    if (
+        len(lines) >= 2
+        and lines[0].strip().lower() in ("```json", "```")
+        and lines[-1].strip() == "```"
+    ):
+        text = "\n".join(lines[1:-1]).strip()
+
+    return text
 
 def validate_json(text: str) -> Dict[str, Any]:
     """生成結果のJSONを検証します（必須キーと型）。"""
